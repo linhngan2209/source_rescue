@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🚁 Rescue Simulator</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:      #0f172a;
+  --panel:   #1e293b;
+  --accent:  #38bdf8;
+  --green:   #22c55e;
+  --red:     #ef4444;
+  --orange:  #f59e0b;
+  --purple:  #7c3aed;
+  --teal:    #10b981;
+  --blue:    #0ea5e9;
+  --text:    #e2e8f0;
+  --subtext: #94a3b8;
+  --border:  #334155;
+  --hover:   #1e293b;
+  --sel:     #334155;
+  --input-bg:#0f172a;
+  --log-bg:  #020617;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 13px;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+header {
+  background: var(--panel);
+  padding: 9px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+header h1 { color: var(--accent); font-size: 15px; font-weight: 700; letter-spacing: .3px; }
+.broker-info { color: var(--subtext); font-size: 11px; }
+.ws-dot {
+  display: inline-block; width: 7px; height: 7px;
+  border-radius: 50%; background: var(--red);
+  margin-right: 5px; transition: background .3s;
+}
+.ws-dot.connected { background: var(--green); }
+
+main { display: flex; flex: 1; overflow: hidden; }
+
+.left-panel {
+  width: 360px;
+  min-width: 260px;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+}
+.panel-label {
+  padding: 10px 12px 5px;
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--text);
+  letter-spacing: .4px;
+  text-transform: uppercase;
+}
+.entity-scroll { flex: 1; overflow-y: auto; }
+
+table { width: 100%; border-collapse: collapse; }
+thead th {
+  background: #334155;
+  color: var(--accent);
+  padding: 6px 8px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .3px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+tbody tr {
+  border-bottom: 1px solid #1a2438;
+  cursor: pointer;
+  transition: background .12s;
+}
+tbody tr:hover { background: #1e293b; }
+tbody tr.selected { background: var(--sel); }
+tbody td {
+  padding: 7px 8px;
+  text-align: center;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.right-panel { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+
+.controls {
+  background: var(--panel);
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.btn-row { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 5px; }
+.btn-row:last-child { margin-bottom: 0; }
+
+button {
+  display: inline-flex; align-items: center; gap: 4px;
+  border: none; border-radius: 5px;
+  padding: 5px 11px;
+  cursor: pointer;
+  font-size: 12px; font-weight: 500;
+  color: #fff;
+  transition: filter .12s, transform .08s;
+  white-space: nowrap;
+}
+button:hover  { filter: brightness(1.12); }
+button:active { filter: brightness(.9); transform: translateY(1px); }
+button:disabled { filter: brightness(.5); cursor: not-allowed; }
+
+.btn-blue   { background: var(--blue); }
+.btn-red    { background: var(--red); }
+.btn-green  { background: var(--green); }
+.btn-orange { background: var(--orange); }
+.btn-purple { background: var(--purple); }
+.btn-teal   { background: var(--teal); }
+.btn-gray   { background: #475569; }
+
+.detail-box {
+  background: var(--panel);
+  margin: 8px 8px 4px;
+  border-radius: 6px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.detail-box h3 {
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .4px;
+  margin-bottom: 8px;
+}
+.detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 8px; }
+.detail-row { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.detail-lbl { color: var(--subtext); font-size: 11px; width: 60px; text-align: right; flex-shrink: 0; }
+.detail-val { color: var(--text); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.log-box {
+  flex: 1;
+  margin: 0 8px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+}
+.log-box-head {
+  background: var(--panel);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .4px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.log-clear { color: var(--subtext); font-size: 10px; cursor: pointer; background: none; border: none; padding: 0; font-weight: 400; text-transform: none; letter-spacing: 0; }
+.log-clear:hover { color: var(--text); filter: none; transform: none; }
+#log-area {
+  flex: 1;
+  overflow-y: auto;
+  background: var(--log-bg);
+  padding: 6px 10px;
+  font-family: 'Cascadia Code', 'Courier New', monospace;
+  font-size: 11px;
+  color: var(--subtext);
+  line-height: 1.6;
+}
+.log-line { white-space: pre-wrap; word-break: break-all; }
+
+.overlay {
+  display: none;
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,.72);
+  z-index: 100;
+  justify-content: center;
+  align-items: center;
+}
+.overlay.active { display: flex; }
+
+.modal {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 22px 24px;
+  min-width: 400px;
+  max-width: 94vw;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+.modal h2 {
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.form-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 9px;
+  gap: 8px;
+}
+.form-lbl {
+  color: var(--subtext);
+  font-size: 12px;
+  width: 115px;
+  text-align: right;
+  flex-shrink: 0;
+}
+.form-ctrl {
+  flex: 1;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 5px;
+  padding: 5px 9px;
+  font-size: 12px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color .15s;
+}
+.form-ctrl:focus { border-color: var(--accent); }
+select.form-ctrl { cursor: pointer; }
+select.form-ctrl option { background: #1e293b; }
+
+.sec-title {
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .4px;
+  margin: 14px 0 6px;
+}
+
+.wp-scroll {
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+.wp-item {
+  padding: 5px 10px;
+  cursor: pointer;
+  font-size: 12px;
+  border-bottom: 1px solid #1a2438;
+  transition: background .1s;
+}
+.wp-item:hover { background: #1e293b; }
+.wp-item.selected { background: var(--sel); }
+.wp-empty { padding: 8px 10px; color: var(--subtext); font-size: 12px; }
+
+.inc-scroll {
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--input-bg);
+}
+.inc-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.inc-table th {
+  background: #334155;
+  color: var(--accent);
+  padding: 5px 7px;
+  text-align: center;
+  font-weight: 600;
+  position: sticky; top: 0;
+}
+.inc-table td {
+  padding: 5px 7px;
+  text-align: center;
+  border-bottom: 1px solid #1a2438;
+  color: var(--text);
+}
+.inc-table tr:hover td { background: #1e293b; }
+.inc-table tr.selected td { background: var(--sel); }
+.inc-table td.desc-cell {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.pos-hint {
+  color: var(--orange);
+  font-size: 12px;
+  margin: 6px 0 6px 123px;
+  display: none;
+}
+
+.warn-box {
+  background: #1e293b;
+  border: 2px solid var(--red);
+  border-radius: 12px;
+  padding: 30px 36px;
+  text-align: center;
+  min-width: 380px;
+  max-width: 480px;
+  animation: popIn .25s ease;
+}
+@keyframes popIn {
+  from { transform: scale(.85); opacity: 0; }
+  to   { transform: scale(1);   opacity: 1; }
+}
+.warn-title  { color: var(--red);    font-size: 24px; font-weight: 800; margin-bottom: 12px; }
+.warn-device { color: var(--text);   font-size: 13px; margin-bottom: 4px; }
+.warn-zone   { color: var(--orange); font-size: 15px; font-weight: 700; margin-bottom: 4px; }
+.warn-coord  { color: var(--subtext);font-size: 12px; margin-bottom: 10px; }
+.warn-cd     { color: #64748b;       font-size: 11px; margin-bottom: 14px; }
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #475569; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🚁 Rescue Simulator</h1>
+  <span class="broker-info">
+    <span class="ws-dot" id="ws-dot"></span>
+    broker: broker.hivemq.com:8883
+  </span>
+</header>
+
+<main>
+
+  <div class="left-panel">
+    <div class="panel-label">Entities</div>
+    <div class="entity-scroll">
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Type</th><th>Status</th><th>🔗</th></tr>
+        </thead>
+        <tbody id="entity-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="right-panel">
+
+    <div class="controls">
+      <div class="btn-row">
+        <button class="btn-blue"   onclick="openEntityModal(null)">➕ Thêm entity</button>
+        <button class="btn-blue"   onclick="openEntityModal(selectedUid)">✏️ Sửa entity</button>
+        <button class="btn-red"    onclick="deleteEntity()">🗑 Xóa entity</button>
+        <button class="btn-purple" onclick="openIncidentManager()">📍 Auto Incidents</button>
+      </div>
+      <div class="btn-row">
+        <button class="btn-green"  onclick="doStart()">▶ Start</button>
+        <button class="btn-red"    onclick="doStop()">⏹ Stop</button>
+        <button class="btn-orange" onclick="doDisconnect()">🔌 Ngắt kết nối</button>
+        <button class="btn-teal"   onclick="doReconnect()">📶 Kết nối lại</button>
+      </div>
+      <div class="btn-row">
+        <button class="btn-purple" style="flex:1" onclick="openFireModal()">🚨 Fire Incident (thủ công)</button>
+        <button class="btn-red"    onclick="doStopAll()">⏹ Stop ALL</button>
+      </div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Entity hiện tại</h3>
+      <div class="detail-grid">
+        <div class="detail-row"><span class="detail-lbl">ID:</span>       <span class="detail-val" id="d-uid">—</span></div>
+        <div class="detail-row"><span class="detail-lbl">Type:</span>     <span class="detail-val" id="d-etype">—</span></div>
+        <div class="detail-row"><span class="detail-lbl">Lat:</span>      <span class="detail-val" id="d-lat">—</span></div>
+        <div class="detail-row"><span class="detail-lbl">Lng:</span>      <span class="detail-val" id="d-lng">—</span></div>
+        <div class="detail-row"><span class="detail-lbl">Status:</span>   <span class="detail-val" id="d-status">—</span></div>
+        <div class="detail-row"><span class="detail-lbl">Interval:</span> <span class="detail-val" id="d-interval">—</span></div>
+      </div>
+    </div>
+
+    <div class="log-box">
+      <div class="log-box-head">
+        <span>Log</span>
+        <button class="log-clear" onclick="clearLog()">🧹 Xóa log</button>
+      </div>
+      <div id="log-area"></div>
+    </div>
+
+  </div>
+</main>
+
+<div class="overlay" id="entity-overlay">
+  <div class="modal">
+    <h2 id="entity-modal-title">Add Entity</h2>
+
+    <div class="form-row">
+      <span class="form-lbl">ID:</span>
+      <input class="form-ctrl" id="em-uid" placeholder="VD: UAV_02">
+    </div>
+    <div class="form-row">
+      <span class="form-lbl">Type:</span>
+      <select class="form-ctrl" id="em-etype">
+        <option value="uav">uav</option>
+        <option value="rescuer">rescuer</option>
+        <option value="ambulance">ambulance</option>
+        <option value="boat">boat</option>
+        <option value="truck">truck</option>
+        <option value="other">other</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <span class="form-lbl">Start Lat:</span>
+      <input class="form-ctrl" id="em-lat" value="21.5948">
+    </div>
+    <div class="form-row">
+      <span class="form-lbl">Start Lng:</span>
+      <input class="form-ctrl" id="em-lng" value="105.8406">
+    </div>
+    <div class="form-row">
+      <span class="form-lbl">Interval (s):</span>
+      <input class="form-ctrl" id="em-interval" value="4">
+    </div>
+    <div class="form-row">
+      <span class="form-lbl">Step (deg):</span>
+      <input class="form-ctrl" id="em-step" value="0.000150">
+    </div>
+
+    <div class="sec-title">Waypoints</div>
+    <div class="wp-scroll" id="em-wp-list">
+      <div class="wp-empty">(Chưa có waypoint)</div>
+    </div>
+    <div class="btn-row" style="margin-top:6px;">
+      <button class="btn-teal" onclick="wpAdd()">+ Thêm WP</button>
+      <button class="btn-blue" onclick="wpEdit()">✏ Sửa</button>
+      <button class="btn-red"  onclick="wpDel()">🗑 Xóa</button>
+      <button class="btn-gray" onclick="wpUp()">▲</button>
+      <button class="btn-gray" onclick="wpDown()">▼</button>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn-gray"  onclick="closeEntityModal()">Hủy</button>
+      <button class="btn-green" onclick="saveEntity()">💾 Lưu</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="wp-overlay" style="z-index:200;">
+  <div class="modal" style="min-width:320px;">
+    <h2 id="wp-title">Thêm Waypoint</h2>
+    <div class="form-row">
+      <span class="form-lbl">Lat:</span>
+      <input class="form-ctrl" id="wm-lat" value="21.5850">
+    </div>
+    <div class="form-row">
+      <span class="form-lbl">Lng:</span>
+      <input class="form-ctrl" id="wm-lng" value="105.8580">
+    </div>
+    <div class="form-row">
+      <span class="form-lbl">Label:</span>
+      <input class="form-ctrl" id="wm-label" placeholder="(tuỳ chọn)">
+    </div>
+    <div class="modal-actions">
+      <button class="btn-gray"  onclick="closeWpModal()">Hủy</button>
+      <button class="btn-green" onclick="saveWp()">OK</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="fire-overlay">
+  <div class="modal" style="min-width:440px;">
+    <h2 id="fire-modal-title">🚨 Trigger Incident</h2>
+
+    <div class="form-row">
+      <span class="form-lbl">Loại sự cố:</span>
+      <select class="form-ctrl" id="fm-type" onchange="onFireTypeChange()"></select>
+    </div>
+    <div id="fm-coord-block">
+      <div class="form-row">
+        <span class="form-lbl">Lat sự cố:</span>
+        <input class="form-ctrl" id="fm-lat">
+      </div>
+      <div class="form-row">
+        <span class="form-lbl">Lng sự cố:</span>
+        <input class="form-ctrl" id="fm-lng">
+      </div>
+    </div>
+    <div class="pos-hint" id="fm-pos-hint"></div>
+    <div class="form-row">
+      <span class="form-lbl">Mô tả:</span>
+      <input class="form-ctrl" id="fm-desc">
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn-gray"   onclick="closeFireModal()">Hủy</button>
+      <button class="btn-purple" onclick="fireIncident()">🚨 Fire Incident</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="im-overlay">
+  <div class="modal" style="min-width:700px;">
+    <h2 id="im-title">📍 Auto Incidents</h2>
+    <div class="inc-scroll">
+      <table class="inc-table">
+        <thead>
+          <tr>
+            <th>Trigger</th>
+            <th>Incident Pos</th>
+            <th>Type</th>
+            <th>Mô tả</th>
+            <th>Radius</th>
+            <th>Fired</th>
+          </tr>
+        </thead>
+        <tbody id="im-tbody"></tbody>
+      </table>
+    </div>
+    <div class="btn-row" style="margin-top:10px;">
+      <button class="btn-teal" onclick="openIncidentAdd()">+ Thêm</button>
+      <button class="btn-red"  onclick="deleteIncident()">🗑 Xóa</button>
+      <button class="btn-blue" onclick="resetAllIncidents()">🔄 Reset tất cả</button>
+      <button class="btn-gray" style="margin-left:auto" onclick="closeIncidentManager()">Đóng</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="ia-overlay" style="z-index:200;">
+  <div class="modal" style="min-width:380px;">
+    <h2>Thêm Auto Incident Trigger</h2>
+
+    <div class="form-row">
+      <span class="form-lbl">Loại:</span>
+      <select class="form-ctrl" id="ia-type" onchange="onIaTypeChange()"></select>
+    </div>
+    <div class="form-row">
+      <span class="form-lbl">Trigger Lat:</span>
+      <input class="form-ctrl" id="ia-tlat" value="21.5880">
+    </div>
+    <div class="form-row">
+      <span class="form-lbl">Trigger Lng:</span>
+      <input class="form-ctrl" id="ia-tlng" value="105.8550">
+    </div>
+    <div id="ia-inc-block">
+      <div class="form-row">
+        <span class="form-lbl">Incident Lat:</span>
+        <input class="form-ctrl" id="ia-ilat" value="21.5875">
+      </div>
+      <div class="form-row">
+        <span class="form-lbl">Incident Lng:</span>
+        <input class="form-ctrl" id="ia-ilng" value="105.8560">
+      </div>
+    </div>
+    <div class="pos-hint" id="ia-pos-hint">📍 Sẽ dùng vị trí hiện tại của entity</div>
+    <div class="form-row">
+      <span class="form-lbl">Mô tả:</span>
+      <input class="form-ctrl" id="ia-desc" value="Phát hiện ngập">
+    </div>
+    <div class="form-row">
+      <span class="form-lbl">Radius (deg):</span>
+      <input class="form-ctrl" id="ia-radius" value="0.0008">
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn-gray"  onclick="closeIncidentAdd()">Hủy</button>
+      <button class="btn-green" onclick="saveIncident()">Lưu</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="warn-overlay" style="z-index:300;">
+  <div class="warn-box">
+    <div class="warn-title">⚠️ CẢNH BÁO</div>
+    <div class="warn-device" id="w-device"></div>
+    <div class="warn-zone"   id="w-zone"></div>
+    <div class="warn-coord"  id="w-coord"></div>
+    <div class="warn-cd"     id="w-cd">Tự đóng sau 30s</div>
+    <button class="btn-red" onclick="closeWarning()" style="padding:8px 24px;font-size:13px;">Đã hiểu — Đóng</button>
+  </div>
+</div>
+
+
+<script>
+'use strict';
+
+const INC_LABELS = {
+  incident: '🔴  incident – phát hiện sự cố',
+  rescue:   '🟡  rescue  – điểm cứu hộ',
+  sos:      '🆘  sos     – cần hỗ trợ khẩn',
+};
+const INC_DESC = {
+  incident: 'Phát hiện sự cố / điểm cần cứu hộ',
+  rescue:   'Đang tiến hành cứu hộ tại hiện trường',
+  sos:      'Cần hỗ trợ khẩn – nguy hiểm cao',
+};
+const SOS_TYPES = ['rescuer', 'ambulance'];
+
+let entities     = {};
+let selectedUid  = null;
+let editingUid   = null;
+let emWaypoints  = [];
+let emWpSel      = -1;
+let wpEditIdx    = null;
+let managerUid   = null;
+let imSel        = -1;
+let ws           = null;
+let warnTimer    = null;
+
+function connectWS() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws`);
+
+  ws.onopen = () => {
+    document.getElementById('ws-dot').classList.add('connected');
+    log('🔌 WebSocket connected to server');
+    clearInterval(ws._ping);
+    ws._ping = setInterval(() => { if (ws.readyState === 1) ws.send('ping'); }, 20000);
+  };
+
+  ws.onclose = () => {
+    document.getElementById('ws-dot').classList.remove('connected');
+    log('⚠️  WebSocket disconnected – reconnecting in 2s…');
+    clearInterval(ws._ping);
+    setTimeout(connectWS, 2000);
+  };
+
+  ws.onerror = () => ws.close();
+
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    switch (msg.type) {
+      case 'init':
+        entities = {};
+        (msg.entities || []).forEach(e => { entities[e.uid] = e; });
+        renderEntityList();
+        refreshDetail();
+        break;
+      case 'log':
+        log(msg.msg);
+        break;
+      case 'entity_update':
+        entities[msg.entity.uid] = msg.entity;
+        renderEntityList();
+        if (selectedUid === msg.entity.uid) refreshDetail();
+        if (managerUid === msg.entity.uid && isOpen('im-overlay')) renderIncTable();
+        break;
+      case 'entity_added':
+        entities[msg.entity.uid] = msg.entity;
+        renderEntityList();
+        break;
+      case 'entity_deleted':
+        delete entities[msg.uid];
+        if (selectedUid === msg.uid) { selectedUid = null; refreshDetail(); }
+        renderEntityList();
+        break;
+      case 'warning':
+        showWarning(msg.uid, msg.zone, msg.lat, msg.lng);
+        break;
+    }
+  };
+}
+
+function log(msg) {
+  const now = new Date();
+  const ts  = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+  const area = document.getElementById('log-area');
+  const d    = document.createElement('div');
+  d.className   = 'log-line';
+  d.textContent = `[${ts}] ${msg}`;
+  area.appendChild(d);
+  area.scrollTop = area.scrollHeight;
+  while (area.childElementCount > 500) area.removeChild(area.firstChild);
+}
+function clearLog() { document.getElementById('log-area').innerHTML = ''; }
+function pad(n) { return String(n).padStart(2, '0'); }
+
+function renderEntityList() {
+  const tbody = document.getElementById('entity-tbody');
+  const html  = Object.values(entities).map(e => {
+    const conn = e.connected ? '🟢' : '🔴';
+    const sel  = e.uid === selectedUid ? 'selected' : '';
+    return `<tr class="${sel}" onclick="selectEntity('${e.uid}')">
+      <td>${e.uid}</td><td>${e.etype}</td><td>${e.status}</td><td>${conn}</td>
+    </tr>`;
+  }).join('');
+  tbody.innerHTML = html || '<tr><td colspan="4" style="color:var(--subtext);padding:16px;">Chưa có entity</td></tr>';
+}
+
+function selectEntity(uid) {
+  selectedUid = uid;
+  renderEntityList();
+  refreshDetail();
+}
+
+function refreshDetail() {
+  const e = selectedUid ? entities[selectedUid] : null;
+  set('d-uid',      e ? e.uid                 : '—');
+  set('d-etype',    e ? e.etype               : '—');
+  set('d-lat',      e ? e.lat.toFixed(6)      : '—');
+  set('d-lng',      e ? e.lng.toFixed(6)      : '—');
+  set('d-status',   e ? e.status              : '—');
+  set('d-interval', e ? e.interval + 's'      : '—');
+}
+function set(id, txt) { document.getElementById(id).textContent = txt; }
+
+async function api(method, path, body = null) {
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  if (body !== null) opts.body = JSON.stringify(body);
+  const res = await fetch(path, opts);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: 'Unknown error' }));
+    alert('❌ ' + (err.detail || JSON.stringify(err)));
+    throw new Error(err.detail);
+  }
+  return res.json();
+}
+
+function needSel() {
+  if (!selectedUid) { alert('Hãy chọn một entity trước'); return false; }
+  return true;
+}
+function isOpen(id) { return document.getElementById(id).classList.contains('active'); }
+function openModal(id)  { document.getElementById(id).classList.add('active'); }
+function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+
+async function doStart()      { if (needSel()) await api('POST', `/api/entities/${selectedUid}/start`); }
+async function doStop()       { if (needSel()) await api('POST', `/api/entities/${selectedUid}/stop`); }
+async function doDisconnect() { if (needSel()) await api('POST', `/api/entities/${selectedUid}/disconnect`); }
+async function doReconnect()  { if (needSel()) await api('POST', `/api/entities/${selectedUid}/connect`); }
+
+async function deleteEntity() {
+  if (!needSel()) return;
+  if (!confirm(`Xóa entity "${selectedUid}"?`)) return;
+  await api('DELETE', `/api/entities/${selectedUid}`);
+}
+
+async function doStopAll() {
+  if (!confirm('Dừng tất cả entities?')) return;
+  await api('POST', '/api/stop-all');
+}
+
+function openEntityModal(uid) {
+  editingUid   = uid || null;
+  const e      = uid ? entities[uid] : null;
+
+  document.getElementById('entity-modal-title').textContent = e ? 'Edit Entity' : 'Add Entity';
+  const uidInput = document.getElementById('em-uid');
+  uidInput.value    = e ? e.uid       : '';
+  uidInput.disabled = !!e;
+
+  document.getElementById('em-etype').value    = e ? e.etype    : 'rescuer';
+  document.getElementById('em-lat').value      = e ? e.lat      : '21.5948';
+  document.getElementById('em-lng').value      = e ? e.lng      : '105.8406';
+  document.getElementById('em-interval').value = e ? e.interval : '4';
+  document.getElementById('em-step').value     = e ? e.step_deg : '0.000150';
+
+  emWaypoints = e ? JSON.parse(JSON.stringify(e.waypoints)) : [];
+  emWpSel     = -1;
+  renderWpList();
+  openModal('entity-overlay');
+}
+function closeEntityModal() { closeModal('entity-overlay'); }
+
+function renderWpList() {
+  const el = document.getElementById('em-wp-list');
+  if (!emWaypoints.length) {
+    el.innerHTML = '<div class="wp-empty">(Chưa có waypoint)</div>';
+    return;
+  }
+  el.innerHTML = emWaypoints.map((wp, i) => {
+    const lbl = wp.label ? ` (${wp.label})` : '';
+    const sel = i === emWpSel ? 'selected' : '';
+    return `<div class="wp-item ${sel}" onclick="emWpSel=${i};renderWpList()">
+      ${i+1}. ${wp.lat.toFixed(6)}, ${wp.lng.toFixed(6)}${lbl}
+    </div>`;
+  }).join('');
+}
+
+function wpAdd() {
+  wpEditIdx = null;
+  document.getElementById('wp-title').textContent  = 'Thêm Waypoint';
+  document.getElementById('wm-lat').value   = '21.5850';
+  document.getElementById('wm-lng').value   = '105.8580';
+  document.getElementById('wm-label').value = '';
+  openModal('wp-overlay');
+}
+function wpEdit() {
+  if (emWpSel < 0) return;
+  const wp = emWaypoints[emWpSel];
+  wpEditIdx = emWpSel;
+  document.getElementById('wp-title').textContent  = 'Sửa Waypoint';
+  document.getElementById('wm-lat').value   = wp.lat;
+  document.getElementById('wm-lng').value   = wp.lng;
+  document.getElementById('wm-label').value = wp.label || '';
+  openModal('wp-overlay');
+}
+function saveWp() {
+  const lat   = parseFloat(document.getElementById('wm-lat').value);
+  const lng   = parseFloat(document.getElementById('wm-lng').value);
+  const label = document.getElementById('wm-label').value.trim();
+  if (isNaN(lat) || isNaN(lng)) { alert('Lat/Lng phải là số thực'); return; }
+  if (wpEditIdx !== null) {
+    emWaypoints[wpEditIdx] = { lat, lng, label };
+  } else {
+    emWaypoints.push({ lat, lng, label });
+    emWpSel = emWaypoints.length - 1;
+  }
+  renderWpList();
+  closeWpModal();
+}
+function closeWpModal() { closeModal('wp-overlay'); }
+
+function wpDel() {
+  if (emWpSel < 0) return;
+  emWaypoints.splice(emWpSel, 1);
+  emWpSel = Math.min(emWpSel, emWaypoints.length - 1);
+  renderWpList();
+}
+function wpUp() {
+  if (emWpSel <= 0) return;
+  [emWaypoints[emWpSel-1], emWaypoints[emWpSel]] = [emWaypoints[emWpSel], emWaypoints[emWpSel-1]];
+  emWpSel--;
+  renderWpList();
+}
+function wpDown() {
+  if (emWpSel < 0 || emWpSel >= emWaypoints.length - 1) return;
+  [emWaypoints[emWpSel+1], emWaypoints[emWpSel]] = [emWaypoints[emWpSel], emWaypoints[emWpSel+1]];
+  emWpSel++;
+  renderWpList();
+}
+
+async function saveEntity() {
+  const uid = document.getElementById('em-uid').value.trim();
+  if (!uid) { alert('ID không được để trống'); return; }
+
+  const lat      = parseFloat(document.getElementById('em-lat').value);
+  const lng      = parseFloat(document.getElementById('em-lng').value);
+  const interval = parseFloat(document.getElementById('em-interval').value);
+  const step_deg = parseFloat(document.getElementById('em-step').value);
+
+  if ([lat, lng, interval, step_deg].some(isNaN)) {
+    alert('Giá trị số không hợp lệ'); return;
+  }
+
+  const body = {
+    uid, etype: document.getElementById('em-etype').value,
+    lat, lng, interval, step_deg,
+    waypoints: emWaypoints,
+  };
+
+  if (editingUid) {
+    await api('PUT', `/api/entities/${editingUid}`, body);
+  } else {
+    await api('POST', '/api/entities', body);
+  }
+  closeEntityModal();
+}
+
+async function openFireModal() {
+  if (!needSel()) return;
+  const e = entities[selectedUid];
+  document.getElementById('fire-modal-title').textContent = `🚨 Trigger Incident – ${selectedUid}`;
+
+  const types = await api('GET', `/api/incident-types/${e.etype}`);
+  const sel   = document.getElementById('fm-type');
+  sel.innerHTML = types.map(t => `<option value="${t}">${INC_LABELS[t] || t}</option>`).join('');
+
+  document.getElementById('fm-lat').value  = e.lat.toFixed(7);
+  document.getElementById('fm-lng').value  = e.lng.toFixed(7);
+
+  onFireTypeChange();
+  openModal('fire-overlay');
+}
+function closeFireModal() { closeModal('fire-overlay'); }
+
+function onFireTypeChange() {
+  const type  = document.getElementById('fm-type').value;
+  const e     = selectedUid ? entities[selectedUid] : null;
+  const isSOS = type === 'sos' && e && SOS_TYPES.includes(e.etype);
+
+  document.getElementById('fm-coord-block').style.display = isSOS ? 'none' : '';
+  const hint = document.getElementById('fm-pos-hint');
+  if (isSOS && e) {
+    hint.style.display = '';
+    hint.textContent   = `📍 Dùng vị trí hiện tại: ${e.lat.toFixed(5)}, ${e.lng.toFixed(5)}`;
+  } else {
+    hint.style.display = 'none';
+  }
+  document.getElementById('fm-desc').value = INC_DESC[type] || '';
+}
+
+async function fireIncident() {
+  const type  = document.getElementById('fm-type').value;
+  const e     = entities[selectedUid];
+  const isSOS = type === 'sos' && SOS_TYPES.includes(e.etype);
+
+  let lat, lng;
+  if (isSOS) {
+    lat = e.lat; lng = e.lng;
+  } else {
+    lat = parseFloat(document.getElementById('fm-lat').value);
+    lng = parseFloat(document.getElementById('fm-lng').value);
+    if (isNaN(lat) || isNaN(lng)) { alert('Lat/Lng phải là số thực'); return; }
+  }
+
+  await api('POST', `/api/entities/${selectedUid}/fire`, {
+    lat, lng,
+    desc:          document.getElementById('fm-desc').value,
+    incident_type: type,
+  });
+  closeFireModal();
+}
+
+function openIncidentManager() {
+  if (!needSel()) return;
+  managerUid = selectedUid;
+  imSel      = -1;
+  document.getElementById('im-title').textContent = `📍 Auto Incidents – ${managerUid}`;
+  renderIncTable();
+  openModal('im-overlay');
+}
+function closeIncidentManager() { closeModal('im-overlay'); managerUid = null; }
+
+function renderIncTable() {
+  const e     = entities[managerUid];
+  const tbody = document.getElementById('im-tbody');
+  if (!e || !e.incidents.length) {
+    tbody.innerHTML = '<tr><td colspan="6" style="color:var(--subtext);padding:12px;">(Chưa có trigger)</td></tr>';
+    return;
+  }
+  const icons = { incident: '🔴', rescue: '🟡', sos: '🆘' };
+  tbody.innerHTML = e.incidents.map((inc, i) => {
+    const incPos = (inc.use_entity_pos || inc.incident_type === 'sos')
+      ? '📍 Vị trí hiện tại'
+      : `${inc.incident_lat.toFixed(5)},${inc.incident_lng.toFixed(5)}`;
+    const sel = i === imSel ? 'selected' : '';
+    return `<tr class="${sel}" onclick="imSel=${i};renderIncTable()">
+      <td>${inc.trigger_lat.toFixed(5)},${inc.trigger_lng.toFixed(5)}</td>
+      <td>${incPos}</td>
+      <td>${icons[inc.incident_type]||''} ${inc.incident_type}</td>
+      <td class="desc-cell" title="${inc.desc}">${inc.desc}</td>
+      <td>${inc.radius}</td>
+      <td>${inc.fired ? '✅' : '—'}</td>
+    </tr>`;
+  }).join('');
+}
+
+async function deleteIncident() {
+  if (imSel < 0) { alert('Hãy chọn một incident trước'); return; }
+  await api('DELETE', `/api/entities/${managerUid}/incidents/${imSel}`);
+  const data = await api('GET', `/api/entities/${managerUid}/incidents`);
+  entities[managerUid].incidents = data;
+  imSel = -1;
+  renderIncTable();
+}
+
+async function resetAllIncidents() {
+  await api('POST', `/api/entities/${managerUid}/incidents/reset-all`);
+  const data = await api('GET', `/api/entities/${managerUid}/incidents`);
+  entities[managerUid].incidents = data;
+  renderIncTable();
+  alert('Đã reset tất cả incident triggers');
+}
+
+async function openIncidentAdd() {
+  const e     = entities[managerUid];
+  const types = await api('GET', `/api/incident-types/${e.etype}`);
+  const sel   = document.getElementById('ia-type');
+  sel.innerHTML = types.map(t => `<option value="${t}">${t}</option>`).join('');
+  onIaTypeChange();
+  openModal('ia-overlay');
+}
+function closeIncidentAdd() { closeModal('ia-overlay'); }
+
+function onIaTypeChange() {
+  const type  = document.getElementById('ia-type').value;
+  const e     = managerUid ? entities[managerUid] : null;
+  const isSOS = type === 'sos' && e && SOS_TYPES.includes(e.etype);
+  document.getElementById('ia-inc-block').style.display  = isSOS ? 'none' : '';
+  document.getElementById('ia-pos-hint').style.display   = isSOS ? '' : 'none';
+}
+
+async function saveIncident() {
+  const type  = document.getElementById('ia-type').value;
+  const e     = entities[managerUid];
+  const isSOS = type === 'sos' && SOS_TYPES.includes(e.etype);
+
+  const tlat   = parseFloat(document.getElementById('ia-tlat').value);
+  const tlng   = parseFloat(document.getElementById('ia-tlng').value);
+  const radius = parseFloat(document.getElementById('ia-radius').value);
+  const ilat   = isSOS ? 0.0 : parseFloat(document.getElementById('ia-ilat').value);
+  const ilng   = isSOS ? 0.0 : parseFloat(document.getElementById('ia-ilng').value);
+
+  if ([tlat, tlng, radius].some(isNaN) || (!isSOS && (isNaN(ilat) || isNaN(ilng)))) {
+    alert('Giá trị số không hợp lệ'); return;
+  }
+
+  await api('POST', `/api/entities/${managerUid}/incidents`, {
+    trigger_lat:    tlat,
+    trigger_lng:    tlng,
+    incident_lat:   ilat,
+    incident_lng:   ilng,
+    desc:           document.getElementById('ia-desc').value,
+    radius,
+    incident_type:  type,
+    use_entity_pos: isSOS,
+  });
+
+  const data = await api('GET', `/api/entities/${managerUid}/incidents`);
+  entities[managerUid].incidents = data;
+  renderIncTable();
+  closeIncidentAdd();
+}
+
+function showWarning(uid, zone, lat, lng) {
+  set('w-device', `Thiết bị:  ${uid}`);
+  set('w-zone',   `Vùng nguy hiểm:  ${zone}`);
+  set('w-coord',  `Tọa độ:  ${lat}, ${lng}`);
+  openModal('warn-overlay');
+
+  if (warnTimer) clearInterval(warnTimer);
+  let remaining = 30;
+  const tick = () => {
+    set('w-cd', `Tự đóng sau ${remaining}s`);
+    if (--remaining < 0) closeWarning();
+  };
+  tick();
+  warnTimer = setInterval(tick, 1000);
+}
+function closeWarning() {
+  if (warnTimer) { clearInterval(warnTimer); warnTimer = null; }
+  closeModal('warn-overlay');
+}
+
+connectWS();
+</script>
+</body>
+</html>
